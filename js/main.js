@@ -32,7 +32,7 @@ let unsubRoom = null;
 let unsubHand = null;
 let soloCheckTimer = null;
 
-// DOM references
+// DOM references (exact match with index.html)
 const els = {
   lobbyView: document.getElementById("lobby-view"),
   waitingView: document.getElementById("waiting-view"),
@@ -192,6 +192,10 @@ function attachRoomListeners(roomCode) {
     nickname: getNickname()
   });
 
+  if (els.waitingRoomCode) {
+    els.waitingRoomCode.textContent = currentRoomCode;
+  }
+
   unsubRoom = subscribeRoom(currentRoomCode, async (room) => {
     if (!room) {
       detachRoomListeners();
@@ -271,7 +275,6 @@ async function restoreRoomIfPossible() {
   const room = snap.val();
   const playerIds = Object.keys(room.players || {});
 
-  // Clean up if stale solo-host room expired
   if (
     playerIds.length === 1 &&
     playerIds[0] === room.hostId &&
@@ -330,7 +333,7 @@ function renderPublicRooms(rooms) {
 function renderWaitingRoom() {
   if (!currentRoom) return;
   if (els.waitingRoomCode) {
-    els.waitingRoomCode.textContent = currentRoomCode;
+    els.waitingRoomCode.textContent = currentRoomCode || currentRoom.code || "----";
   }
   if (els.waitingPlayersList) {
     els.waitingPlayersList.innerHTML = "";
@@ -573,7 +576,7 @@ function bindEvents() {
 
   els.btnJoinRoom?.addEventListener("click", async () => {
     try {
-      const code = els.roomCodeInput?.value?.trim();
+      const code = (els.roomCodeInput?.value || "").trim().toUpperCase();
       if (!code) return alert("Enter a room code.");
       const res = await joinRoom(code, getNickname());
       myUid = res.uid;
@@ -581,6 +584,13 @@ function bindEvents() {
     } catch (err) {
       console.error("Join room failed:", err);
       alert(err.message);
+    }
+  });
+
+  // Also allow pressing Enter inside the room code input
+  els.roomCodeInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      els.btnJoinRoom?.click();
     }
   });
 
