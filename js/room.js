@@ -88,7 +88,9 @@ export async function joinRoom(roomCode, nickname) {
     joinedAt: Date.now()
   });
 
-  const order = Array.isArray(room.playerOrder) ? [...room.playerOrder] : Object.keys(room.players || {});
+  const order = Array.isArray(room.playerOrder)
+    ? [...room.playerOrder]
+    : Object.keys(room.players || {});
   if (!order.includes(user.uid)) {
     order.push(user.uid);
     await update(roomRef, { playerOrder: order });
@@ -99,7 +101,11 @@ export async function joinRoom(roomCode, nickname) {
 }
 
 export function subscribePublicRooms(callback) {
-  const publicQuery = query(ref(db, "rooms"), orderByChild("isPublic"), equalTo(true));
+  const publicQuery = query(
+    ref(db, "rooms"),
+    orderByChild("isPublic"),
+    equalTo(true)
+  );
   return onValue(publicQuery, (snap) => {
     const rooms = [];
     if (snap.exists()) {
@@ -137,11 +143,12 @@ export async function startGame(roomCode, roomData) {
   }
 
   let deck = createDeck();
-  const hands = {};
+  const handWrites = [];
   const playerUpdates = {};
 
   for (const uid of playerIds) {
-    hands[uid] = deck.splice(0, 7);
+    const dealtCards = deck.splice(0, 7);
+    handWrites.push(set(ref(db, `hands/${roomCode}/${uid}`), dealtCards));
     playerUpdates[`players/${uid}/cardCount`] = 7;
     playerUpdates[`players/${uid}/calledUno`] = false;
   }
@@ -153,7 +160,7 @@ export async function startGame(roomCode, roomData) {
     firstCard = deck.pop();
   }
 
-  await set(ref(db, `hands/${roomCode}`), hands);
+  await Promise.all(handWrites);
   await update(ref(db, `rooms/${roomCode}`), {
     ...playerUpdates,
     status: "playing",
@@ -169,7 +176,8 @@ export async function startGame(roomCode, roomData) {
 }
 
 export async function cleanupRoomIfEmpty(roomCode, roomData) {
-  const remaining = Object.keys((roomData && roomData.players) || {});
+  if (!roomData || roomData.status === "waiting") return;
+  const remaining = Object.keys(roomData.players || {});
   if (remaining.length === 0) {
     await remove(ref(db, `rooms/${roomCode}`));
     await remove(ref(db, `hands/${roomCode}`));
