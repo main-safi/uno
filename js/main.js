@@ -1,9 +1,13 @@
 import { db, dbRefs, ensureAuth } from "./firebase.js";
-import { isValidPlay, getNextPlayerIndex, formatCardLabel, shuffle } from "./gameLogic.js";
 import {
+  isValidPlay,
+  getNextPlayerIndex,
+  formatCardLabel
+} from "./gameLogic.js";
+import {
+  buildInviteUrl,
   createRoom,
   joinRoom,
-  buildInviteUrl,
   subscribePublicRooms,
   subscribeRoom,
   subscribeHand,
@@ -11,366 +15,622 @@ import {
   cleanupRoomIfEmpty
 } from "./room.js";
 
-const { ref, set, update } = dbRefs;
+const { ref, set, update, remove, get } = dbRefs;
 
-const views = {
-  lobby: document.getElementById("lobby-view"),
-  waiting: document.getElementById("waiting-view"),
-  game: document.getElementById("game-view")
-};
+// Session & stale room settings
+const SESSION_KEY = "uno_session_v1";
+const SESSION_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const SOLO_ROOM_TTL_MS = 5 * 60 * 1000;    // 5 minutes with only host
 
-const els = {
-  playerName: document.getElementById("player-name"),
-  btnCreatePrivate: document.getElementById("btn-create-private"),
-  btnCreatePublic: document.getElementById("btn-create-public"),
-  roomCodeInput: document.getElementById("room-code-input"),
-  btnJoinCode: document.getElementById("btn-join-code"),
-  publicRoomsList: document.getElementById("public-rooms-list"),
-  displayRoomCode: document.getElementById("display-room-code"),
-  btnCopyInvite: document.getElementById("btn-copy-invite"),
-  waitingPlayersList: document.getElementById("waiting-players-list"),
-  btnStartGame: document.getElementById("btn-start-game"),
-  opponentsBar: document.getElementById("opponents-bar"),
-  drawPile: document.getElementById("draw-pile"),
-  discardPile: document.getElementById("discard-pile"),
-  turnIndicator: document.getElementById("turn-indicator"),
-  colorPicker: document.getElementById("color-picker"),
-  btnUno: document.getElementById("btn-uno"),
-  myHand: document.getElementById("my-hand")
-};
-
+// App state
 let myUid = null;
 let currentRoomCode = null;
 let currentRoom = null;
 let myHand = [];
-let pendingWildCardIndex = null;
+let pendingWildCard = null;
 let unsubRoom = null;
 let unsubHand = null;
+let soloCheckTimer = null;
 
-function showView(name) {
-  Object.entries(views).forEach(([key, el]) => {
-    el.classList.toggle("hidden", key !== name);
-  });
+// DOM references
+const els = {
+  lobbyView: document.getElementById("lobby-view"),
+  waitingView: document.getElementById("waiting-view"),
+  gameView: document.getElementById("game-view"),
+
+  nicknameInput: document.getElementById("nickname-input"),
+  btnCreatePublic: document.getElementById("btn-create-public"),
+  btnCreatePrivate: document.getElementById("btn-create-private"),
+  roomCodeInput: document.getElementById("room-code-input"),
+  btnJoinRoom: document.getElementById("btn-join-room"),
+  publicRoomsList: document.getElementById("public-rooms-list"),
+
+  waitingRoomCode: document.getElementById("waiting-room-code"),
+  btnCopyInvite: document.getElementById("btn-copy-invite"),
+  waitingPlayersList: document.getElementById("waiting-players-list"),
+  btnStartGame: document.getElementById("btn-start-game"),
+  btnLeaveWaiting: document.getElementById("btn-leave-waiting"),
+
+  opponentsBar: document.getElementById("opponents-bar"),
+  turnIndicator: document.getElementById("turn-indicator"),
+  activeColorBadge: document.getElementById("active-color-badge"),
+  drawPile: document.getElementById("draw-pile"),
+  discardPile: document.getElementById("discard-pile"),
+  myHand: document.getElementById("my-hand"),
+  btnUno: document.getElementById("btn-uno"),
+  btnLeaveGame: document.getElementById("btn-leave-game"),
+  colorPicker: document.getElementById("color-picker")
+};
+
+// -------------------- Session & URL Helpers --------------------
+
+function setRoomUrl(roomCode) {
+  const url = new URL(window.location.href);
+  if (roomCode) {
+    url.searchParams.set("room", roomCode);
+  } else {
+    url.searchParams.delete("room");
+  }
+  window.history.replaceState({}, "", url.toString());
+}
+
+function saveRoomSession({ roomCode, uid, nickname }) {
+  try {
+    const payload = {
+      roomCode: roomCode.trim().toUpperCase(),
+      uid,
+      nickname: (nickname || "Player").trim().slice(0, 16),
+      savedAt: Date.now(),
+      expiresAt: Date.now() + SESSION_TTL_MS
+    };
+    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+  } catch (_) {}
+}
+
+function loadRoomSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const session = JSON.parse(raw);
+    if (!session?.expiresAt || Date.now() > session.expiresAt) {
+      localStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+    return session;
+  } catch (_) {
+    localStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
+
+function clearRoomSession() {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch (_) {}
 }
 
 function getNickname() {
-  const val = els.playerName.value.trim();
-  return val || `Player-${Math.floor(100 + Math.random() * 900)}`;
+  const typed = els.nicknameInput?.value?.trim();
+  if (typed) return typed.slice(0, 16);
+  const saved = loadRoomSession()?.nickname;
+  return saved || "Player";
+}
+
+function showView(name) {
+  els.lobbyView?.classList.toggle("hidden", name !== "lobby");
+  els.waitingView?.classList.toggle("hidden", name !== "waiting");
+  els.gameView?.classList.toggle("hidden", name !== "game");
+}
+
+// -------------------- Solo Host Auto-Cleanup --------------------
+
+function startSoloWatcher(code) {
+  if (soloCheckTimer) return;
+  soloCheckTimer = setInterval(async () => {
+    try {
+      const snap = await get(ref(db, `rooms/${code}`));
+      if (!snap.exists()) {
+        stopSoloWatcher();
+        return;
+      }
+      const room = snap.val();
+      const playerIds = Object.keys(room.players || {});
+      const isOnlyHost =
+        playerIds.length === 1 && playerIds[0] === room.hostId;
+
+      if (!isOnlyHost || !room.soloSince) {
+        stopSoloWatcher();
+        return;
+      }
+
+      if (Date.now() - room.soloSince >= SOLO_ROOM_TTL_MS) {
+        stopSoloWatcher();
+        await remove(ref(db, `hands/${code}`)).catch(() => {});
+        await remove(ref(db, `rooms/${code}`)).catch(() => {});
+        detachRoomListeners();
+        clearRoomSession();
+        setRoomUrl(null);
+        showView("lobby");
+        alert("Room was closed after being idle with only the host.");
+      }
+    } catch (_) {}
+  }, 30000);
+}
+
+function stopSoloWatcher() {
+  if (soloCheckTimer) {
+    clearInterval(soloCheckTimer);
+    soloCheckTimer = null;
+  }
+}
+
+// -------------------- Listeners & Lifecycle --------------------
+
+function detachRoomListeners() {
+  stopSoloWatcher();
+  if (unsubRoom) {
+    unsubRoom();
+    unsubRoom = null;
+  }
+  if (unsubHand) {
+    unsubHand();
+    unsubHand = null;
+  }
+  currentRoomCode = null;
+  currentRoom = null;
+  myHand = [];
+  pendingWildCard = null;
 }
 
 function attachRoomListeners(roomCode) {
-  if (unsubRoom) unsubRoom();
-  if (unsubHand) unsubHand();
+  detachRoomListeners();
+  currentRoomCode = roomCode.trim().toUpperCase();
+  setRoomUrl(currentRoomCode);
+  saveRoomSession({
+    roomCode: currentRoomCode,
+    uid: myUid,
+    nickname: getNickname()
+  });
 
-  currentRoomCode = roomCode;
-
-  unsubRoom = subscribeRoom(roomCode, async (room) => {
-    currentRoom = room;
+  unsubRoom = subscribeRoom(currentRoomCode, async (room) => {
     if (!room) {
+      detachRoomListeners();
+      clearRoomSession();
+      setRoomUrl(null);
       showView("lobby");
       return;
     }
 
-    await cleanupRoomIfEmpty(roomCode, room);
+    currentRoom = room;
+    await cleanupRoomIfEmpty(currentRoomCode, room);
+
+    const playerIds = Object.keys(room.players || {});
+    const isOnlyHost =
+      playerIds.length === 1 && playerIds[0] === room.hostId;
+
+    if (isOnlyHost) {
+      if (!room.soloSince) {
+        update(ref(db, `rooms/${currentRoomCode}`), {
+          soloSince: Date.now()
+        }).catch(() => {});
+      }
+      startSoloWatcher(currentRoomCode);
+    } else {
+      stopSoloWatcher();
+      if (room.soloSince) {
+        update(ref(db, `rooms/${currentRoomCode}`), {
+          soloSince: null
+        }).catch(() => {});
+      }
+    }
+
+    if (room.players?.[myUid]) {
+      saveRoomSession({
+        roomCode: currentRoomCode,
+        uid: myUid,
+        nickname: room.players[myUid].name || getNickname()
+      });
+    }
 
     if (room.status === "waiting") {
-      renderWaitingRoom(room);
       showView("waiting");
-    } else if (room.status === "playing" || room.status === "finished") {
-      renderTable(room);
+      renderWaitingRoom();
+    } else if (room.status === "playing") {
       showView("game");
+      renderTable();
+      renderMyHand();
     }
   });
 
-  unsubHand = subscribeHand(roomCode, myUid, (cards) => {
+  unsubHand = subscribeHand(currentRoomCode, myUid, (cards) => {
     myHand = cards;
-    if (currentRoom) renderMyHand(currentRoom);
-  });
-}
-
-function renderWaitingRoom(room) {
-  els.displayRoomCode.textContent = currentRoomCode;
-  const players = room.players || {};
-
-  els.waitingPlayersList.innerHTML = "";
-  Object.entries(players).forEach(([uid, p]) => {
-    const li = document.createElement("li");
-    const hostTag = uid === room.hostId ? " (Host)" : "";
-    li.textContent = `${p.name}${hostTag}`;
-    els.waitingPlayersList.appendChild(li);
-  });
-
-  const isHost = room.hostId === myUid;
-  els.btnStartGame.classList.toggle("hidden", !isHost);
-}
-
-function createCardElement(card) {
-  const label = formatCardLabel(card.value);
-  const el = document.createElement("div");
-  el.className = `card ${card.color}`;
-  el.dataset.value = label;
-
-  const span = document.createElement("span");
-  span.className = "card-value";
-  span.textContent = label;
-  el.appendChild(span);
-  return el;
-}
-
-function renderTable(room) {
-  const players = room.players || {};
-  const isMyTurn = room.currentTurn === myUid && room.status === "playing";
-
-  els.opponentsBar.innerHTML = "";
-  Object.entries(players).forEach(([uid, p]) => {
-    if (uid === myUid) return;
-    const badge = document.createElement("div");
-    badge.className = "opponent-badge";
-    if (room.currentTurn === uid) badge.classList.add("active-turn");
-
-    const unoFlag = p.cardCount === 1 && p.calledUno ? " · UNO!" : "";
-    badge.innerHTML = `<span>${p.name}${unoFlag}</span><span class="opponent-count">${p.cardCount}</span>`;
-    els.opponentsBar.appendChild(badge);
-  });
-
-  els.discardPile.innerHTML = "";
-  if (room.topCard) {
-    const displayCard = {
-      ...room.topCard,
-      color: room.activeColor || room.topCard.color
-    };
-    els.discardPile.appendChild(createCardElement(displayCard));
-  }
-
-  if (room.status === "finished" && room.winner) {
-    const winnerName = players[room.winner]?.name || "Someone";
-    els.turnIndicator.textContent = `${winnerName} wins the round!`;
-  } else {
-    const turnName = players[room.currentTurn]?.name || "Player";
-    const dirArrow = room.direction === 1 ? "↻" : "↺";
-    els.turnIndicator.textContent = isMyTurn
-      ? `Your Turn (${(room.activeColor || "").toUpperCase()}) ${dirArrow}`
-      : `${turnName}'s Turn (${(room.activeColor || "").toUpperCase()}) ${dirArrow}`;
-  }
-
-  els.btnUno.classList.toggle("hidden", myHand.length > 2 || myHand.length === 0);
-  renderMyHand(room);
-}
-
-function renderMyHand(room) {
-  els.myHand.innerHTML = "";
-  const isMyTurn = room.currentTurn === myUid && room.status === "playing";
-
-  myHand.forEach((card, index) => {
-    const el = createCardElement(card);
-    const playable = isMyTurn && isValidPlay(card, room.topCard, room.activeColor);
-    if (playable) {
-      el.classList.add("playable");
-      el.addEventListener("click", () => handleCardClick(index, card));
+    if (currentRoom?.status === "playing") {
+      renderMyHand();
     }
-    els.myHand.appendChild(el);
   });
 }
 
-async function handleCardClick(cardIndex, card) {
-  if (!currentRoom || currentRoom.currentTurn !== myUid) return;
+async function restoreRoomIfPossible() {
+  const urlCode = new URL(window.location.href).searchParams.get("room");
+  const session = loadRoomSession();
+  const targetCode = (urlCode || session?.roomCode || "").trim().toUpperCase();
 
-  if (card.color === "wild") {
-    pendingWildCardIndex = cardIndex;
-    els.colorPicker.classList.remove("hidden");
+  if (session?.nickname && els.nicknameInput && !els.nicknameInput.value) {
+    els.nicknameInput.value = session.nickname;
+  }
+
+  if (!targetCode) return;
+
+  const snap = await get(ref(db, `rooms/${targetCode}`));
+  if (!snap.exists()) {
+    if (session?.roomCode === targetCode) clearRoomSession();
+    setRoomUrl(null);
     return;
   }
 
-  await playCard(cardIndex, card, card.color);
-}
+  const room = snap.val();
+  const playerIds = Object.keys(room.players || {});
 
-async function playCard(cardIndex, card, chosenColor) {
-  const room = currentRoom;
-  const nextHand = myHand.filter((_, idx) => idx !== cardIndex);
-  const order = (room.playerOrder || Object.keys(room.players || {})).filter(
-    (uid) => Boolean(room.players?.[uid])
-  );
-
-  let direction = room.direction || 1;
-  let steps = 1;
-  let drawCount = 0;
-
-  if (card.value === "reverse") {
-    if (order.length === 2) {
-      steps = 2;
-    } else {
-      direction *= -1;
-    }
-  } else if (card.value === "skip") {
-    steps = 2;
-  } else if (card.value === "+2") {
-    drawCount = 2;
-    steps = 2;
-  } else if (card.value === "+4") {
-    drawCount = 4;
-    steps = 2;
+  // Clean up if stale solo-host room expired
+  if (
+    playerIds.length === 1 &&
+    playerIds[0] === room.hostId &&
+    room.soloSince &&
+    Date.now() - room.soloSince >= SOLO_ROOM_TTL_MS
+  ) {
+    await remove(ref(db, `hands/${targetCode}`)).catch(() => {});
+    await remove(ref(db, `rooms/${targetCode}`)).catch(() => {});
+    clearRoomSession();
+    setRoomUrl(null);
+    return;
   }
 
-  const nextIdx = getNextPlayerIndex(order, myUid, direction, steps);
-  const nextTurnUid = order[nextIdx] || myUid;
+  const nick = getNickname();
 
-  let deck = Array.isArray(room.deck) ? [...room.deck] : [];
-  const discardPile = Array.isArray(room.discardPile) ? [...room.discardPile, card] : [card];
-
-  if (drawCount > 0) {
-    const victimUid = order[getNextPlayerIndex(order, myUid, direction, 1)];
-    const victimHandRef = ref(db, `hands/${currentRoomCode}/${victimUid}`);
-    const victimSnap = await dbRefs.get(victimHandRef);
-    const victimHand = victimSnap.exists() ? [...victimSnap.val()] : [];
-
-    for (let i = 0; i < drawCount; i++) {
-      if (deck.length === 0 && discardPile.length > 1) {
-        const top = discardPile.pop();
-        deck = shuffle(discardPile);
-        discardPile.length = 0;
-        discardPile.push(top);
-      }
-      if (deck.length > 0) victimHand.push(deck.pop());
+  if (room.status === "waiting") {
+    if (!room.players?.[myUid]) {
+      await joinRoom(targetCode, nick);
     }
+    attachRoomListeners(targetCode);
+  } else if (room.status === "playing" && room.players?.[myUid]) {
+    attachRoomListeners(targetCode);
+  } else {
+    if (session?.roomCode === targetCode) clearRoomSession();
+    setRoomUrl(null);
+  }
+}
 
-    await set(victimHandRef, victimHand);
-    await update(ref(db, `rooms/${currentRoomCode}/players/${victimUid}`), {
-      cardCount: victimHand.length
+// -------------------- Rendering --------------------
+
+function renderPublicRooms(rooms) {
+  if (!els.publicRoomsList) return;
+  els.publicRoomsList.innerHTML = "";
+  if (!rooms.length) {
+    els.publicRoomsList.innerHTML = "<p>No public rooms right now.</p>";
+    return;
+  }
+  rooms.forEach((r) => {
+    const btn = document.createElement("button");
+    btn.className = "public-room-item";
+    btn.textContent = `${r.code} (${r.playerCount} players) - Join`;
+    btn.addEventListener("click", async () => {
+      try {
+        const res = await joinRoom(r.code, getNickname());
+        myUid = res.uid;
+        attachRoomListeners(res.roomCode);
+      } catch (err) {
+        console.error("Join public room failed:", err);
+        alert(err.message);
+      }
+    });
+    els.publicRoomsList.appendChild(btn);
+  });
+}
+
+function renderWaitingRoom() {
+  if (!currentRoom) return;
+  if (els.waitingRoomCode) {
+    els.waitingRoomCode.textContent = currentRoomCode;
+  }
+  if (els.waitingPlayersList) {
+    els.waitingPlayersList.innerHTML = "";
+    Object.entries(currentRoom.players || {}).forEach(([uid, p]) => {
+      const li = document.createElement("li");
+      const hostTag = uid === currentRoom.hostId ? " (Host)" : "";
+      const meTag = uid === myUid ? " • You" : "";
+      li.textContent = `${p.name}${hostTag}${meTag}`;
+      els.waitingPlayersList.appendChild(li);
+    });
+  }
+  if (els.btnStartGame) {
+    const isHost = currentRoom.hostId === myUid;
+    els.btnStartGame.classList.toggle("hidden", !isHost);
+  }
+}
+
+function createCardElement(card, clickable = false) {
+  const div = document.createElement("div");
+  const color = card.color || "wild";
+  const label = formatCardLabel(card);
+  div.className = `card ${color}${clickable ? " playable" : ""}`;
+  div.dataset.value = label;
+  div.textContent = label;
+  return div;
+}
+
+function renderTable() {
+  if (!currentRoom) return;
+
+  if (els.opponentsBar) {
+    els.opponentsBar.innerHTML = "";
+    Object.entries(currentRoom.players || {}).forEach(([uid, p]) => {
+      if (uid === myUid) return;
+      const badge = document.createElement("div");
+      badge.className = `opponent${currentRoom.currentTurn === uid ? " active-turn" : ""}`;
+      badge.textContent = `${p.name}: ${p.cardCount || 0} cards${p.calledUno ? " (UNO!)" : ""}`;
+      els.opponentsBar.appendChild(badge);
     });
   }
 
-  await set(ref(db, `hands/${currentRoomCode}/${myUid}`), nextHand);
+  if (els.turnIndicator) {
+    const isMyTurn = currentRoom.currentTurn === myUid;
+    const activeName =
+      currentRoom.players?.[currentRoom.currentTurn]?.name || "Unknown";
+    els.turnIndicator.textContent = currentRoom.winner
+      ? `${currentRoom.players?.[currentRoom.winner]?.name || "Winner"} won!`
+      : isMyTurn
+        ? "Your turn"
+        : `${activeName}'s turn`;
+  }
 
-  const won = nextHand.length === 0;
-  await update(ref(db, `rooms/${currentRoomCode}`), {
-    topCard: card,
-    activeColor: chosenColor,
-    discardPile,
-    deck,
-    direction,
-    currentTurn: nextTurnUid,
-    status: won ? "finished" : "playing",
-    winner: won ? myUid : null
-  });
+  if (els.activeColorBadge) {
+    els.activeColorBadge.textContent = (
+      currentRoom.activeColor || ""
+    ).toUpperCase();
+    els.activeColorBadge.className = `color-badge ${currentRoom.activeColor || ""}`;
+  }
 
-  await update(ref(db, `rooms/${currentRoomCode}/players/${myUid}`), {
-    cardCount: nextHand.length,
-    calledUno: nextHand.length === 1 ? Boolean(room.players?.[myUid]?.calledUno) : false
+  if (els.discardPile) {
+    els.discardPile.innerHTML = "";
+    if (currentRoom.topCard) {
+      els.discardPile.appendChild(createCardElement(currentRoom.topCard, false));
+    }
+  }
+}
+
+function renderMyHand() {
+  if (!els.myHand || !currentRoom) return;
+  els.myHand.innerHTML = "";
+
+  const isMyTurn = currentRoom.currentTurn === myUid && !currentRoom.winner;
+
+  myHand.forEach((card, index) => {
+    const playable =
+      isMyTurn && isValidPlay(card, currentRoom.topCard, currentRoom.activeColor);
+    const cardEl = createCardElement(card, playable);
+    if (playable) {
+      cardEl.addEventListener("click", () => handleCardClick(card, index));
+    }
+    els.myHand.appendChild(cardEl);
   });
 }
 
-async function handleDrawCard() {
-  if (!currentRoom || currentRoom.currentTurn !== myUid || currentRoom.status !== "playing") return;
+// -------------------- Gameplay Actions --------------------
 
-  let deck = Array.isArray(currentRoom.deck) ? [...currentRoom.deck] : [];
-  const discardPile = Array.isArray(currentRoom.discardPile) ? [...currentRoom.discardPile] : [];
-
-  if (deck.length === 0 && discardPile.length > 1) {
-    const top = discardPile.pop();
-    deck = shuffle(discardPile);
-    discardPile.length = 0;
-    discardPile.push(top);
+async function handleCardClick(card, index) {
+  if (!currentRoom || currentRoom.currentTurn !== myUid) return;
+  if (card.color === "wild") {
+    pendingWildCard = { card, index };
+    els.colorPicker?.classList.remove("hidden");
+    return;
   }
-  if (deck.length === 0) return;
+  await playCard(card, index, card.color);
+}
 
-  const drawn = deck.pop();
-  const nextHand = [...myHand, drawn];
-  const order = (currentRoom.playerOrder || Object.keys(currentRoom.players || {})).filter(
-    (uid) => Boolean(currentRoom.players?.[uid])
-  );
-  const nextUid = order[getNextPlayerIndex(order, myUid, currentRoom.direction || 1, 1)] || myUid;
+async function playCard(card, index, chosenColor) {
+  try {
+    const room = currentRoom;
+    const order = (room.playerOrder || []).filter((uid) => room.players?.[uid]);
+    const myIdx = order.indexOf(myUid);
+    if (myIdx === -1) return;
 
-  await set(ref(db, `hands/${currentRoomCode}/${myUid}`), nextHand);
-  await update(ref(db, `rooms/${currentRoomCode}`), {
-    deck,
-    currentTurn: nextUid
+    const newHand = myHand.filter((_, i) => i !== index);
+    await set(ref(db, `hands/${currentRoomCode}/${myUid}`), newHand);
+
+    let direction = room.direction || 1;
+    let skipSteps = 1;
+    let deck = Array.isArray(room.deck) ? [...room.deck] : [];
+    const updates = {
+      [`players/${myUid}/cardCount`]: newHand.length,
+      [`players/${myUid}/calledUno`]: newHand.length === 1
+        ? Boolean(room.players?.[myUid]?.calledUno)
+        : false,
+      topCard: card,
+      activeColor: chosenColor,
+      discardPile: [...(room.discardPile || []), card]
+    };
+
+    if (newHand.length === 0) {
+      updates.winner = myUid;
+      updates.status = "finished";
+      await update(ref(db, `rooms/${currentRoomCode}`), updates);
+      alert("You won!");
+      return;
+    }
+
+    if (card.value === "reverse") {
+      direction *= -1;
+      updates.direction = direction;
+      if (order.length === 2) skipSteps = 2;
+    } else if (card.value === "skip") {
+      skipSteps = 2;
+    } else if (card.value === "+2" || card.value === "+4") {
+      const drawCount = card.value === "+2" ? 2 : 4;
+      const victimIdx = getNextPlayerIndex(myIdx, order.length, direction, 1);
+      const victimUid = order[victimIdx];
+      const drawn = deck.splice(0, drawCount);
+      const victimHandRef = ref(db, `hands/${currentRoomCode}/${victimUid}`);
+      const victimSnap = await get(victimHandRef);
+      const victimHand = victimSnap.exists()
+        ? Array.isArray(victimSnap.val())
+          ? victimSnap.val()
+          : Object.values(victimSnap.val())
+        : [];
+      const updatedVictimHand = [...victimHand, ...drawn];
+      await set(victimHandRef, updatedVictimHand);
+      updates[`players/${victimUid}/cardCount`] = updatedVictimHand.length;
+      updates[`players/${victimUid}/calledUno`] = false;
+      updates.deck = deck;
+      skipSteps = 2;
+    }
+
+    const nextIdx = getNextPlayerIndex(myIdx, order.length, direction, skipSteps);
+    updates.currentTurn = order[nextIdx];
+
+    await update(ref(db, `rooms/${currentRoomCode}`), updates);
+  } catch (err) {
+    console.error("Play card failed:", err);
+    alert(err.message);
+  }
+}
+
+async function handleDrawCard() {
+  if (!currentRoom || currentRoom.currentTurn !== myUid || currentRoom.winner) {
+    return;
+  }
+  try {
+    const deck = Array.isArray(currentRoom.deck) ? [...currentRoom.deck] : [];
+    if (!deck.length) {
+      alert("Deck is empty.");
+      return;
+    }
+    const drawnCard = deck.pop();
+    const newHand = [...myHand, drawnCard];
+    await set(ref(db, `hands/${currentRoomCode}/${myUid}`), newHand);
+
+    const order = (currentRoom.playerOrder || []).filter(
+      (uid) => currentRoom.players?.[uid]
+    );
+    const myIdx = order.indexOf(myUid);
+    const nextIdx = getNextPlayerIndex(
+      myIdx,
+      order.length,
+      currentRoom.direction || 1,
+      1
+    );
+
+    await update(ref(db, `rooms/${currentRoomCode}`), {
+      deck,
+      [`players/${myUid}/cardCount`]: newHand.length,
+      [`players/${myUid}/calledUno`]: false,
+      currentTurn: order[nextIdx]
+    });
+  } catch (err) {
+    console.error("Draw card failed:", err);
+    alert(err.message);
+  }
+}
+
+async function handleLeaveRoom() {
+  try {
+    if (currentRoomCode && myUid) {
+      await remove(ref(db, `rooms/${currentRoomCode}/players/${myUid}`)).catch(
+        () => {}
+      );
+    }
+  } finally {
+    detachRoomListeners();
+    clearRoomSession();
+    setRoomUrl(null);
+    showView("lobby");
+  }
+}
+
+// -------------------- Event Binding & Boot --------------------
+
+function bindEvents() {
+  els.btnCreatePublic?.addEventListener("click", async () => {
+    try {
+      const res = await createRoom(getNickname(), true);
+      myUid = res.uid;
+      attachRoomListeners(res.roomCode);
+    } catch (err) {
+      console.error("Create public room failed:", err);
+      alert(err.message);
+    }
   });
-  await update(ref(db, `rooms/${currentRoomCode}/players/${myUid}`), {
-    cardCount: nextHand.length,
-    calledUno: false
+
+  els.btnCreatePrivate?.addEventListener("click", async () => {
+    try {
+      const res = await createRoom(getNickname(), false);
+      myUid = res.uid;
+      attachRoomListeners(res.roomCode);
+    } catch (err) {
+      console.error("Create private room failed:", err);
+      alert(err.message);
+    }
+  });
+
+  els.btnJoinRoom?.addEventListener("click", async () => {
+    try {
+      const code = els.roomCodeInput?.value?.trim();
+      if (!code) return alert("Enter a room code.");
+      const res = await joinRoom(code, getNickname());
+      myUid = res.uid;
+      attachRoomListeners(res.roomCode);
+    } catch (err) {
+      console.error("Join room failed:", err);
+      alert(err.message);
+    }
+  });
+
+  els.btnCopyInvite?.addEventListener("click", async () => {
+    if (!currentRoomCode) return;
+    const url = buildInviteUrl(currentRoomCode);
+    await navigator.clipboard?.writeText(url).catch(() => {});
+    alert(`Copied invite link: ${url}`);
+  });
+
+  els.btnStartGame?.addEventListener("click", async () => {
+    try {
+      if (!currentRoomCode || !currentRoom) return;
+      await startGame(currentRoomCode, currentRoom);
+    } catch (err) {
+      console.error("Start game failed:", err);
+      alert(err.message);
+    }
+  });
+
+  els.btnLeaveWaiting?.addEventListener("click", handleLeaveRoom);
+  els.btnLeaveGame?.addEventListener("click", handleLeaveRoom);
+  els.drawPile?.addEventListener("click", handleDrawCard);
+
+  els.btnUno?.addEventListener("click", async () => {
+    if (!currentRoomCode || !myUid) return;
+    await update(ref(db, `rooms/${currentRoomCode}/players/${myUid}`), {
+      calledUno: true
+    }).catch((err) => alert(err.message));
+  });
+
+  els.colorPicker?.querySelectorAll("[data-color]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const chosen = btn.dataset.color;
+      els.colorPicker.classList.add("hidden");
+      if (pendingWildCard) {
+        const { card, index } = pendingWildCard;
+        pendingWildCard = null;
+        await playCard(card, index, chosen);
+      }
+    });
   });
 }
 
 async function init() {
+  bindEvents();
   const user = await ensureAuth();
   myUid = user.uid;
-
-  const inviteCode = new URLSearchParams(window.location.search).get("room");
-  if (inviteCode) els.roomCodeInput.value = inviteCode.toUpperCase();
-
-  subscribePublicRooms((rooms) => {
-    els.publicRoomsList.innerHTML = "";
-    rooms.forEach((r) => {
-      const li = document.createElement("li");
-      li.innerHTML = `<span>${r.code} (${r.playerCount} players)</span>`;
-      const btn = document.createElement("button");
-      btn.textContent = "Join";
-      btn.addEventListener("click", async () => {
-        const res = await joinRoom(r.code, getNickname());
-        attachRoomListeners(res.roomCode);
-      });
-      li.appendChild(btn);
-      els.publicRoomsList.appendChild(li);
-    });
-  });
-
-  els.btnCreatePrivate.addEventListener("click", async () => {
-    const res = await createRoom(getNickname(), false);
-    attachRoomListeners(res.roomCode);
-  });
-
-  els.btnCreatePublic.addEventListener("click", async () => {
-    const res = await createRoom(getNickname(), true);
-    attachRoomListeners(res.roomCode);
-  });
-
-  els.btnJoinCode.addEventListener("click", async () => {
-    try {
-      const res = await joinRoom(els.roomCodeInput.value, getNickname());
-      attachRoomListeners(res.roomCode);
-    } catch (err) {
-      alert(err.message);
-    }
-  });
-
-  els.btnCopyInvite.addEventListener("click", async () => {
-    if (!currentRoomCode) return;
-    await navigator.clipboard.writeText(buildInviteUrl(currentRoomCode));
-    els.btnCopyInvite.textContent = "Copied!";
-    setTimeout(() => {
-      els.btnCopyInvite.textContent = "Copy Invite Link";
-    }, 1500);
-  });
-
-  els.btnStartGame.addEventListener("click", async () => {
-    try {
-      await startGame(currentRoomCode, currentRoom);
-    } catch (err) {
-      alert(err.message);
-    }
-  });
-
-  els.drawPile.addEventListener("click", handleDrawCard);
-
-  els.colorPicker.querySelectorAll(".color-btn").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const color = btn.dataset.color;
-      els.colorPicker.classList.add("hidden");
-      if (pendingWildCardIndex !== null) {
-        const idx = pendingWildCardIndex;
-        const card = myHand[idx];
-        pendingWildCardIndex = null;
-        await playCard(idx, card, color);
-      }
-    });
-  });
-
-  els.btnUno.addEventListener("click", async () => {
-    if (!currentRoomCode || !myUid) return;
-    await update(ref(db, `rooms/${currentRoomCode}/players/${myUid}`), {
-      calledUno: true
-    });
-  });
+  subscribePublicRooms(renderPublicRooms);
+  await restoreRoomIfPossible();
 }
 
-init();
+init().catch((err) => console.error("Init failed:", err));
