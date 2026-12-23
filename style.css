@@ -1,0 +1,507 @@
+/* =========================================
+   1. Variables & Reset
+   ========================================= */
+:root {
+  --red: #e53935;
+  --blue: #1e88e5;
+  --green: #43a047;
+  --yellow: #fdd835;
+  --wild: #212121;
+
+  --table-center: #1e6b34;
+  --table-edge: #0c3317;
+  --panel-bg: rgba(0, 0, 0, 0.45);
+  --text-light: #f8f9fa;
+  --text-muted: #cfd8dc;
+  --accent: #ffca28;
+
+  --card-w: 78px;
+  --card-h: 116px;
+  --radius: 12px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: radial-gradient(circle at center, var(--table-center), var(--table-edge));
+  color: var(--text-light);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow-x: hidden;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.view {
+  width: 100%;
+  max-width: 960px;
+  min-height: 100vh;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* =========================================
+   2. Typography, Inputs & Buttons
+   ========================================= */
+h1 {
+  font-size: 3rem;
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: var(--accent);
+  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  margin-bottom: 24px;
+}
+
+h2 {
+  font-size: 1.6rem;
+  margin-bottom: 12px;
+}
+
+h3 {
+  font-size: 1.1rem;
+  margin: 24px 0 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+input[type="text"] {
+  width: 100%;
+  max-width: 280px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+input[type="text"]::placeholder {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+input[type="text"]:focus {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 20px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--blue);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s;
+}
+
+button:hover {
+  filter: brightness(1.1);
+}
+
+button:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* =========================================
+   3. Lobby & Waiting Room Views
+   ========================================= */
+#lobby-view,
+#waiting-view {
+  background: var(--panel-bg);
+  backdrop-filter: blur(8px);
+  border-radius: 16px;
+  min-height: auto;
+  max-width: 460px;
+  padding: 36px 28px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.lobby-actions {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  max-width: 280px;
+  margin: 16px 0;
+}
+
+.lobby-actions button {
+  flex: 1;
+  padding: 10px 8px;
+  font-size: 0.85rem;
+}
+
+#btn-create-private {
+  background: var(--red);
+}
+
+#btn-create-public {
+  background: var(--green);
+}
+
+.join-box {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 280px;
+}
+
+.join-box input {
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  text-align: center;
+}
+
+#public-rooms-list,
+#waiting-players-list {
+  list-style: none;
+  width: 100%;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+#public-rooms-list li,
+#waiting-players-list li {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 10px 14px;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+}
+
+#public-rooms-list li button {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  background: var(--accent);
+  color: #111;
+}
+
+#display-room-code {
+  color: var(--accent);
+  letter-spacing: 3px;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+#btn-copy-invite {
+  background: rgba(255, 255, 255, 0.18);
+  margin-bottom: 20px;
+}
+
+#btn-start-game {
+  background: var(--green);
+  margin-top: 20px;
+  padding: 14px 36px;
+  font-size: 1.1rem;
+}
+
+/* =========================================
+   4. Game Table View
+   ========================================= */
+#game-view {
+  justify-content: space-between;
+  padding: 16px 12px 24px;
+}
+
+/* Opponents Bar */
+#opponents-bar {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.opponent-badge {
+  background: var(--panel-bg);
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.opponent-badge.active-turn {
+  border-color: var(--accent);
+  transform: scale(1.05);
+  box-shadow: 0 0 12px rgba(255, 202, 40, 0.5);
+}
+
+.opponent-count {
+  background: #fff;
+  color: #111;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.8rem;
+}
+
+/* Center Table (Draw & Discard) */
+.table-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  position: relative;
+  margin: 24px 0;
+}
+
+#turn-indicator {
+  position: absolute;
+  bottom: -36px;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 4px 14px;
+  border-radius: 99px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+/* =========================================
+   5. Pure CSS Uno Cards
+   ========================================= */
+.card {
+  width: var(--card-w);
+  height: var(--card-h);
+  border-radius: var(--radius);
+  border: 4px solid #fff;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 900;
+  font-size: 1.9rem;
+  color: #111;
+  background: var(--wild);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+/* Tilted White Center Oval */
+.card::before {
+  content: '';
+  position: absolute;
+  width: 82%;
+  height: 76%;
+  background: #fff;
+  border-radius: 50%;
+  transform: rotate(28deg);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.2);
+  z-index: 0;
+}
+
+/* Card Value sits above the oval */
+.card span,
+.card {
+  z-index: 1;
+}
+
+.card-value {
+  position: relative;
+  z-index: 1;
+}
+
+/* Corner mini labels (optional via data-value attr) */
+.card::after {
+  content: attr(data-value);
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 0.75rem;
+  color: #fff;
+  font-weight: 800;
+  z-index: 2;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* Colors */
+.card.red {
+  background: var(--red);
+  color: var(--red);
+}
+.card.blue {
+  background: var(--blue);
+  color: var(--blue);
+}
+.card.green {
+  background: var(--green);
+  color: var(--green);
+}
+.card.yellow {
+  background: var(--yellow);
+  color: #c79100;
+}
+.card.wild {
+  background: conic-gradient(var(--red) 0 25%, var(--blue) 25% 50%, var(--green) 50% 75%, var(--yellow) 75% 100%);
+  color: #111;
+}
+
+/* Card Back (Draw Pile) */
+.card-back {
+  background: #1a1a1a;
+  color: var(--accent);
+  font-size: 1.25rem;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.card-back::before {
+  background: var(--red);
+}
+
+.card-back::after {
+  content: '';
+}
+
+.card-back:hover {
+  transform: translateY(-4px) scale(1.03);
+}
+
+/* =========================================
+   6. Player Hand & UNO Button
+   ========================================= */
+.player-area {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+#btn-uno {
+  background: linear-gradient(135deg, #ff5252, #d32f2f);
+  padding: 10px 28px;
+  border-radius: 99px;
+  font-size: 1.1rem;
+  letter-spacing: 1.5px;
+  animation: pulse 1.2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+#my-hand {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  width: 100%;
+  min-height: calc(var(--card-h) + 20px);
+  padding: 14px 20px 6px;
+  overflow-x: auto;
+}
+
+#my-hand .card {
+  margin-left: -18px;
+  cursor: not-allowed;
+  filter: brightness(0.75);
+}
+
+#my-hand .card:first-child {
+  margin-left: 0;
+}
+
+/* Playable card state */
+#my-hand .card.playable {
+  cursor: pointer;
+  filter: brightness(1);
+}
+
+#my-hand .card.playable:hover {
+  transform: translateY(-14px) scale(1.06);
+  box-shadow: 0 12px 22px rgba(255, 202, 40, 0.55);
+  z-index: 20;
+}
+
+/* =========================================
+   7. Wild Color Picker Overlay
+   ========================================= */
+#color-picker {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(20, 20, 20, 0.92);
+  padding: 18px;
+  border-radius: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, 64px);
+  gap: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  z-index: 100;
+}
+
+.color-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  border: 3px solid #fff;
+  box-shadow: none;
+}
+
+.color-btn.red { background: var(--red); }
+.color-btn.blue { background: var(--blue); }
+.color-btn.green { background: var(--green); }
+.color-btn.yellow { background: var(--yellow); }
+
+/* =========================================
+   8. Mobile Responsiveness
+   ========================================= */
+@media (max-width: 600px) {
+  :root {
+    --card-w: 62px;
+    --card-h: 94px;
+  }
+
+  h1 {
+    font-size: 2.3rem;
+  }
+
+  .card {
+    font-size: 1.45rem;
+    border-width: 3px;
+  }
+
+  #my-hand {
+    justify-content: flex-start;
+    padding: 14px 12px 6px;
+  }
+
+  #my-hand .card {
+    margin-left: -20px;
+  }
+}
