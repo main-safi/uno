@@ -266,7 +266,12 @@ function attachRoomListeners(roomCode) {
   });
 
   unsubHand = subscribeHand(currentRoomCode, myUid, (cards) => {
-    myHand = cards;
+    const list = Array.isArray(cards)
+      ? cards
+      : cards && typeof cards === "object"
+        ? Object.values(cards)
+        : [];
+    myHand = list.filter((c) => c && typeof c === "object");
     if (currentRoom?.status === "playing") {
       renderMyHand();
     }
@@ -422,6 +427,14 @@ function renderTable() {
 function renderMyHand() {
   if (!els.myHand || !currentRoom) return;
   els.myHand.innerHTML = "";
+
+  if (!myHand.length) {
+    const empty = document.createElement("span");
+    empty.className = "turn-indicator";
+    empty.textContent = "Syncing cards...";
+    els.myHand.appendChild(empty);
+    return;
+  }
 
   const isMyTurn = currentRoom.currentTurn === myUid && !currentRoom.winner;
 
