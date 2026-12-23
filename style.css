@@ -186,33 +186,40 @@ input[type="text"]::placeholder {
 /* Game Table View */
 #game-view {
   justify-content: space-between;
-  gap: 14px;
-  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  align-items: stretch;
+  gap: 10px;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 
 .game-header {
   width: 100%;
   max-width: 1100px;
+  margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .opponents-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  flex: 1 1 240px;
+  gap: 6px;
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .opponent {
-  padding: 6px 12px;
+  padding: 5px 10px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.38);
   border: 1px solid var(--panel-border);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 
 .opponent.active-turn {
@@ -224,7 +231,7 @@ input[type="text"]::placeholder {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .turn-indicator {
@@ -249,16 +256,18 @@ input[type="text"]::placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(18px, 6vw, 48px);
-  flex: 1;
+  gap: clamp(14px, 5vw, 44px);
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
 }
 
 .discard-pile {
-  min-width: var(--card-w);
-  min-height: var(--card-h);
+  width: var(--card-w);
+  height: var(--card-h);
   display: grid;
   place-items: center;
+  flex-shrink: 0;
 }
 
 /* Cards */
@@ -312,9 +321,12 @@ input[type="text"]::placeholder {
 .player-area {
   width: 100%;
   max-width: 1100px;
+  margin: 0 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .player-controls {
@@ -324,12 +336,24 @@ input[type="text"]::placeholder {
 
 .my-hand {
   display: flex;
+  flex-direction: row;
   align-items: flex-end;
-  justify-content: safe center;
-  gap: clamp(4px, 1vw, 10px);
+  justify-content: flex-start;
+  gap: clamp(4px, 1.2vw, 10px);
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--card-h) + 24px);
   overflow-x: auto;
-  padding: 16px 8px 8px;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 10px 8px;
   scroll-snap-type: x proximity;
+}
+
+@media (min-width: 640px) {
+  .my-hand {
+    justify-content: center;
+  }
 }
 
 .my-hand .card {
@@ -378,7 +402,11 @@ input[type="text"]::placeholder {
 .color-btn.yellow { background: var(--yellow); color: #111827; }
 
 /* Small Phones */
-@media (max-width: 520px) {
+@media (max-width: 600px) {
+  :root {
+    --card-w: clamp(54px, 16vw, 74px);
+  }
+
   .button-row {
     grid-template-columns: 1fr;
   }
