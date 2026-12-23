@@ -1,41 +1,32 @@
-/* =========================================
-   1. Variables & Reset
-   ========================================= */
 :root {
-  --red: #e53935;
-  --blue: #1e88e5;
-  --green: #43a047;
-  --yellow: #fdd835;
-  --wild: #212121;
-
-  --table-center: #1e6b34;
-  --table-edge: #0c3317;
-  --panel-bg: rgba(0, 0, 0, 0.45);
-  --text-light: #f8f9fa;
-  --text-muted: #cfd8dc;
-  --accent: #ffca28;
-
-  --card-w: 78px;
-  --card-h: 116px;
-  --radius: 12px;
+  --bg-top: #14532d;
+  --bg-bottom: #052e16;
+  --panel: rgba(10, 25, 18, 0.86);
+  --panel-border: rgba(255, 255, 255, 0.14);
+  --text: #f8fafc;
+  --muted: #cbd5e1;
+  --red: #dc2626;
+  --green: #16a34a;
+  --blue: #2563eb;
+  --yellow: #eab308;
+  --card-w: clamp(58px, 13vw, 96px);
+  --card-h: calc(var(--card-w) * 1.45);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+html,
+body {
   margin: 0;
   padding: 0;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-body {
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-  background: radial-gradient(circle at center, var(--table-center), var(--table-edge));
-  color: var(--text-light);
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  min-height: 100dvh;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: radial-gradient(circle at top, var(--bg-top), var(--bg-bottom));
   overflow-x: hidden;
 }
 
@@ -44,139 +35,121 @@ body {
 }
 
 .view {
+  min-height: 100dvh;
   width: 100%;
-  max-width: 960px;
-  min-height: 100vh;
-  padding: 24px 16px;
+  padding: clamp(12px, 3vw, 28px);
   display: flex;
   flex-direction: column;
-  align-items: center;
   justify-content: center;
+  align-items: center;
 }
 
-/* =========================================
-   2. Typography, Inputs & Buttons
-   ========================================= */
-h1 {
-  font-size: 3rem;
-  font-weight: 900;
-  letter-spacing: 2px;
-  color: var(--accent);
-  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
-  margin-bottom: 24px;
+/* Lobby & Waiting Cards */
+.lobby-card,
+.waiting-card {
+  width: min(100%, 520px);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 18px;
+  padding: clamp(18px, 4vw, 32px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-h2 {
-  font-size: 1.6rem;
-  margin-bottom: 12px;
+.game-title {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  letter-spacing: 0.04em;
 }
 
-h3 {
-  font-size: 1.1rem;
-  margin: 24px 0 10px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 1px;
+.room-code-display {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.05rem, 3vw, 1.35rem);
+}
+
+.room-code-display strong {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  letter-spacing: 0.16em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 input[type="text"] {
   width: 100%;
-  max-width: 280px;
-  padding: 12px 16px;
-  border-radius: 8px;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text);
   font-size: 1rem;
-  outline: none;
-  transition: border-color 0.2s, background 0.2s;
 }
 
 input[type="text"]::placeholder {
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--muted);
 }
 
-input[type="text"]:focus {
-  border-color: var(--accent);
-  background: rgba(255, 255, 255, 0.2);
+.button-row,
+.join-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
-button {
-  cursor: pointer;
-  border: none;
-  border-radius: 8px;
-  padding: 12px 20px;
+.join-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.btn {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 10px;
   font-size: 0.95rem;
   font-weight: 700;
   color: #fff;
-  background: var(--blue);
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+  white-space: nowrap;
 }
 
-button:hover {
-  filter: brightness(1.1);
+.btn:hover {
+  transform: translateY(-1px);
+  opacity: 0.95;
 }
 
-button:active {
-  transform: translateY(2px);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+.btn:active {
+  transform: translateY(0);
 }
 
-/* =========================================
-   3. Lobby & Waiting Room Views
-   ========================================= */
-#lobby-view,
-#waiting-view {
-  background: var(--panel-bg);
-  backdrop-filter: blur(8px);
-  border-radius: 16px;
-  min-height: auto;
-  max-width: 460px;
-  padding: 36px 28px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-}
-
-.lobby-actions {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-  max-width: 280px;
-  margin: 16px 0;
-}
-
-.lobby-actions button {
-  flex: 1;
-  padding: 10px 8px;
+.btn-small {
+  min-height: 36px;
+  padding: 6px 12px;
   font-size: 0.85rem;
 }
 
-#btn-create-private {
-  background: var(--red);
+.btn-red { background: var(--red); }
+.btn-green { background: var(--green); }
+.btn-blue { background: var(--blue); }
+.btn-yellow { background: var(--yellow); color: #111827; }
+
+.public-rooms-section h2,
+.waiting-card h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
 }
 
-#btn-create-public {
-  background: var(--green);
-}
-
-.join-box {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-  max-width: 280px;
-}
-
-.join-box input {
-  text-transform: uppercase;
-  letter-spacing: 2px;
-  text-align: center;
-}
-
-#public-rooms-list,
-#waiting-players-list {
-  list-style: none;
-  width: 100%;
-  max-width: 320px;
+.public-rooms-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -184,324 +157,238 @@ button:active {
   overflow-y: auto;
 }
 
-#public-rooms-list li,
-#waiting-players-list li {
-  background: rgba(255, 255, 255, 0.1);
+.public-room-item {
+  width: 100%;
+  text-align: left;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.players-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-weight: 600;
+  flex-direction: column;
+  gap: 8px;
 }
 
-#public-rooms-list li button {
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  background: var(--accent);
-  color: #111;
+.players-list li {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
 }
 
-#display-room-code {
-  color: var(--accent);
-  letter-spacing: 3px;
-  background: rgba(0, 0, 0, 0.35);
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-
-#btn-copy-invite {
-  background: rgba(255, 255, 255, 0.18);
-  margin-bottom: 20px;
-}
-
-#btn-start-game {
-  background: var(--green);
-  margin-top: 20px;
-  padding: 14px 36px;
-  font-size: 1.1rem;
-}
-
-/* =========================================
-   4. Game Table View
-   ========================================= */
+/* Game Table View */
 #game-view {
   justify-content: space-between;
-  padding: 16px 12px 24px;
+  gap: 14px;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
 }
 
-/* Opponents Bar */
-#opponents-bar {
+.game-header {
   width: 100%;
+  max-width: 1100px;
   display: flex;
-  justify-content: center;
   flex-wrap: wrap;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.opponent-badge {
-  background: var(--panel-bg);
-  padding: 8px 14px;
-  border-radius: 10px;
-  border: 2px solid transparent;
+.opponents-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 240px;
+}
+
+.opponent {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--panel-border);
+  font-size: 0.85rem;
+}
+
+.opponent.active-turn {
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.35);
+}
+
+.status-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  font-size: 0.9rem;
-  transition: border-color 0.2s, transform 0.2s;
 }
 
-.opponent-badge.active-turn {
-  border-color: var(--accent);
-  transform: scale(1.05);
-  box-shadow: 0 0 12px rgba(255, 202, 40, 0.5);
+.turn-indicator {
+  font-weight: 700;
+  font-size: 0.95rem;
 }
 
-.opponent-count {
-  background: #fff;
-  color: #111;
+.color-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
   font-weight: 800;
-  padding: 2px 8px;
-  border-radius: 99px;
-  font-size: 0.8rem;
+  background: rgba(255, 255, 255, 0.16);
 }
 
-/* Center Table (Draw & Discard) */
+.color-badge.red { background: var(--red); }
+.color-badge.green { background: var(--green); }
+.color-badge.blue { background: var(--blue); }
+.color-badge.yellow { background: var(--yellow); color: #111827; }
+
 .table-center {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 28px;
-  position: relative;
-  margin: 24px 0;
+  gap: clamp(18px, 6vw, 48px);
+  flex: 1;
+  width: 100%;
 }
 
-#turn-indicator {
-  position: absolute;
-  bottom: -36px;
-  background: rgba(0, 0, 0, 0.55);
-  padding: 4px 14px;
-  border-radius: 99px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  white-space: nowrap;
+.discard-pile {
+  min-width: var(--card-w);
+  min-height: var(--card-h);
+  display: grid;
+  place-items: center;
 }
 
-/* =========================================
-   5. Pure CSS Uno Cards
-   ========================================= */
+/* Cards */
 .card {
   width: var(--card-w);
   height: var(--card-h);
-  border-radius: var(--radius);
-  border: 4px solid #fff;
-  position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  border-radius: 12px;
+  border: 3px solid #fff;
+  display: grid;
+  place-items: center;
   font-weight: 900;
-  font-size: 1.9rem;
-  color: #111;
-  background: var(--wild);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
-  overflow: hidden;
-  flex-shrink: 0;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
-}
-
-/* Tilted White Center Oval */
-.card::before {
-  content: '';
-  position: absolute;
-  width: 82%;
-  height: 76%;
-  background: #fff;
-  border-radius: 50%;
-  transform: rotate(28deg);
-  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.2);
-  z-index: 0;
-}
-
-/* Card Value sits above the oval */
-.card span,
-.card {
-  z-index: 1;
-}
-
-.card-value {
-  position: relative;
-  z-index: 1;
-}
-
-/* Corner mini labels (optional via data-value attr) */
-.card::after {
-  content: attr(data-value);
-  position: absolute;
-  top: 4px;
-  left: 6px;
-  font-size: 0.75rem;
+  font-size: clamp(1rem, 2.8vw, 1.55rem);
   color: #fff;
-  font-weight: 800;
-  z-index: 2;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  background: #1f2937;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  user-select: none;
+  flex-shrink: 0;
 }
 
-/* Colors */
-.card.red {
-  background: var(--red);
-  color: var(--red);
+.card.back {
+  background: repeating-linear-gradient(
+    135deg,
+    #111827,
+    #111827 8px,
+    #991b1b 8px,
+    #991b1b 16px
+  );
+  cursor: pointer;
 }
-.card.blue {
-  background: var(--blue);
-  color: var(--blue);
-}
-.card.green {
-  background: var(--green);
-  color: var(--green);
-}
-.card.yellow {
-  background: var(--yellow);
-  color: #c79100;
-}
+
+.card.red { background: var(--red); }
+.card.green { background: var(--green); }
+.card.blue { background: var(--blue); }
+.card.yellow { background: var(--yellow); color: #111827; }
 .card.wild {
   background: conic-gradient(var(--red) 0 25%, var(--blue) 25% 50%, var(--green) 50% 75%, var(--yellow) 75% 100%);
-  color: #111;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 
-/* Card Back (Draw Pile) */
-.card-back {
-  background: #1a1a1a;
-  color: var(--accent);
-  font-size: 1.25rem;
-  letter-spacing: 1px;
+.card.playable {
   cursor: pointer;
+  transform: translateY(-6px);
+  box-shadow: 0 12px 22px rgba(255, 255, 255, 0.25);
 }
 
-.card-back::before {
-  background: var(--red);
+.card.playable:hover {
+  transform: translateY(-14px);
 }
 
-.card-back::after {
-  content: '';
-}
-
-.card-back:hover {
-  transform: translateY(-4px) scale(1.03);
-}
-
-/* =========================================
-   6. Player Hand & UNO Button
-   ========================================= */
+/* Player Hand */
 .player-area {
   width: 100%;
+  max-width: 1100px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
-#btn-uno {
-  background: linear-gradient(135deg, #ff5252, #d32f2f);
-  padding: 10px 28px;
-  border-radius: 99px;
-  font-size: 1.1rem;
-  letter-spacing: 1.5px;
-  animation: pulse 1.2s infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
-}
-
-#my-hand {
+.player-controls {
   display: flex;
   justify-content: center;
+}
+
+.my-hand {
+  display: flex;
   align-items: flex-end;
-  width: 100%;
-  min-height: calc(var(--card-h) + 20px);
-  padding: 14px 20px 6px;
+  justify-content: safe center;
+  gap: clamp(4px, 1vw, 10px);
   overflow-x: auto;
+  padding: 16px 8px 8px;
+  scroll-snap-type: x proximity;
 }
 
-#my-hand .card {
-  margin-left: -18px;
-  cursor: not-allowed;
-  filter: brightness(0.75);
+.my-hand .card {
+  scroll-snap-align: center;
 }
 
-#my-hand .card:first-child {
-  margin-left: 0;
-}
-
-/* Playable card state */
-#my-hand .card.playable {
-  cursor: pointer;
-  filter: brightness(1);
-}
-
-#my-hand .card.playable:hover {
-  transform: translateY(-14px) scale(1.06);
-  box-shadow: 0 12px 22px rgba(255, 202, 40, 0.55);
-  z-index: 20;
-}
-
-/* =========================================
-   7. Wild Color Picker Overlay
-   ========================================= */
-#color-picker {
+/* Color Picker Modal */
+.color-picker {
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background: rgba(20, 20, 20, 0.92);
-  padding: 18px;
-  border-radius: 16px;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
   display: grid;
-  grid-template-columns: repeat(2, 64px);
-  gap: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
-  z-index: 100;
+  place-items: center;
+  padding: 16px;
+  z-index: 50;
+}
+
+.color-picker-card {
+  width: min(100%, 340px);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+  padding: 20px;
+  text-align: center;
+}
+
+.color-options {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
 }
 
 .color-btn {
-  width: 64px;
-  height: 64px;
-  border-radius: 12px;
-  border: 3px solid #fff;
-  box-shadow: none;
+  min-height: 48px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 800;
+  color: #fff;
+  cursor: pointer;
 }
 
 .color-btn.red { background: var(--red); }
-.color-btn.blue { background: var(--blue); }
 .color-btn.green { background: var(--green); }
-.color-btn.yellow { background: var(--yellow); }
+.color-btn.blue { background: var(--blue); }
+.color-btn.yellow { background: var(--yellow); color: #111827; }
 
-/* =========================================
-   8. Mobile Responsiveness
-   ========================================= */
-@media (max-width: 600px) {
-  :root {
-    --card-w: 62px;
-    --card-h: 94px;
+/* Small Phones */
+@media (max-width: 520px) {
+  .button-row {
+    grid-template-columns: 1fr;
   }
 
-  h1 {
-    font-size: 2.3rem;
+  .game-header {
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .card {
-    font-size: 1.45rem;
-    border-width: 3px;
-  }
-
-  #my-hand {
-    justify-content: flex-start;
-    padding: 14px 12px 6px;
-  }
-
-  #my-hand .card {
-    margin-left: -20px;
+  .status-bar {
+    justify-content: space-between;
   }
 }
