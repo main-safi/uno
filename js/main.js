@@ -116,10 +116,29 @@ function getNickname() {
   return saved || "Player";
 }
 
+function getActiveRoomCode() {
+  const fromUrl = new URLSearchParams(window.location.search).get("room");
+  return (
+    currentRoomCode ||
+    currentRoom?.code ||
+    (fromUrl ? fromUrl.trim().toUpperCase() : "") ||
+    ""
+  );
+}
+
+function syncWaitingRoomCode() {
+  if (!els.waitingRoomCode) return;
+  const code = getActiveRoomCode();
+  els.waitingRoomCode.textContent = code || "----";
+}
+
 function showView(name) {
   els.lobbyView?.classList.toggle("hidden", name !== "lobby");
   els.waitingView?.classList.toggle("hidden", name !== "waiting");
   els.gameView?.classList.toggle("hidden", name !== "game");
+  if (name === "waiting") {
+    syncWaitingRoomCode();
+  }
 }
 
 // -------------------- Solo Host Auto-Cleanup --------------------
@@ -186,15 +205,12 @@ function attachRoomListeners(roomCode) {
   detachRoomListeners();
   currentRoomCode = roomCode.trim().toUpperCase();
   setRoomUrl(currentRoomCode);
+  syncWaitingRoomCode();
   saveRoomSession({
     roomCode: currentRoomCode,
     uid: myUid,
     nickname: getNickname()
   });
-
-  if (els.waitingRoomCode) {
-    els.waitingRoomCode.textContent = currentRoomCode;
-  }
 
   unsubRoom = subscribeRoom(currentRoomCode, async (room) => {
     if (!room) {
@@ -206,6 +222,9 @@ function attachRoomListeners(roomCode) {
     }
 
     currentRoom = room;
+    if (room.code) {
+      currentRoomCode = String(room.code).trim().toUpperCase();
+    }
     await cleanupRoomIfEmpty(currentRoomCode, room);
 
     const playerIds = Object.keys(room.players || {});
@@ -331,10 +350,9 @@ function renderPublicRooms(rooms) {
 }
 
 function renderWaitingRoom() {
+  syncWaitingRoomCode();
   if (!currentRoom) return;
-  if (els.waitingRoomCode) {
-    els.waitingRoomCode.textContent = currentRoomCode || currentRoom.code || "----";
-  }
+
   if (els.waitingPlayersList) {
     els.waitingPlayersList.innerHTML = "";
     Object.entries(currentRoom.players || {}).forEach(([uid, p]) => {
@@ -552,10 +570,15 @@ async function handleLeaveRoom() {
 // -------------------- Event Binding & Boot --------------------
 
 function bindEvents() {
+  els.roomCodeInput?.addEventListener("input", () => {
+    els.roomCodeInput.value = els.roomCodeInput.value.toUpperCase();
+  });
+
   els.btnCreatePublic?.addEventListener("click", async () => {
     try {
+      const user = await ensureAuth();
+      myUid = user.uid;
       const res = await createRoom(getNickname(), true);
-      myUid = res.uid;
       attachRoomListeners(res.roomCode);
     } catch (err) {
       console.error("Create public room failed:", err);
@@ -565,8 +588,9 @@ function bindEvents() {
 
   els.btnCreatePrivate?.addEventListener("click", async () => {
     try {
+      const user = await ensureAuth();
+      myUid = user.uid;
       const res = await createRoom(getNickname(), false);
-      myUid = res.uid;
       attachRoomListeners(res.roomCode);
     } catch (err) {
       console.error("Create private room failed:", err);
@@ -578,8 +602,9 @@ function bindEvents() {
     try {
       const code = (els.roomCodeInput?.value || "").trim().toUpperCase();
       if (!code) return alert("Enter a room code.");
+      const user = await ensureAuth();
+      myUid = user.uid;
       const res = await joinRoom(code, getNickname());
-      myUid = res.uid;
       attachRoomListeners(res.roomCode);
     } catch (err) {
       console.error("Join room failed:", err);
@@ -587,7 +612,6 @@ function bindEvents() {
     }
   });
 
-  // Also allow pressing Enter inside the room code input
   els.roomCodeInput?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       els.btnJoinRoom?.click();
@@ -595,8 +619,9 @@ function bindEvents() {
   });
 
   els.btnCopyInvite?.addEventListener("click", async () => {
-    if (!currentRoomCode) return;
-    const url = buildInviteUrl(currentRoomCode);
+    const code = getActiveRoomCode();
+    if (!code) return;
+    const url = buildInviteUrl(code);
     await navigator.clipboard?.writeText(url).catch(() => {});
     alert(`Copied invite link: ${url}`);
   });
