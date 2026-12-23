@@ -7,57 +7,113 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- 1. LOBBY VIEW -->
-  <section id="lobby-view" class="view">
-    <h1>UNO Online</h1>
-    <input type="text" id="player-name" placeholder="Enter your nickname" maxlength="16" />
+  <!-- LOBBY VIEW -->
+  <main id="lobby-view" class="view">
+    <div class="lobby-card">
+      <h1 class="game-title">UNO Online</h1>
 
-    <div class="lobby-actions">
-      <button id="btn-create-private">Create Private Room</button>
-      <button id="btn-create-public">Create Public Room</button>
+      <input
+        id="nickname-input"
+        type="text"
+        placeholder="Your nickname"
+        maxlength="16"
+        autocomplete="off"
+      />
+
+      <div class="button-row">
+        <button id="btn-create-private" class="btn btn-red">
+          Create Private Room
+        </button>
+        <button id="btn-create-public" class="btn btn-green">
+          Create Public Room
+        </button>
+      </div>
+
+      <div class="join-row">
+        <input
+          id="room-code-input"
+          type="text"
+          placeholder="ROOM CODE (E.G. ABCD)"
+          maxlength="4"
+          autocomplete="off"
+        />
+        <button id="btn-join-room" class="btn btn-blue">Join</button>
+      </div>
+
+      <section class="public-rooms-section">
+        <h2>PUBLIC ROOMS</h2>
+        <div id="public-rooms-list" class="public-rooms-list">
+          <p>Loading public rooms...</p>
+        </div>
+      </section>
     </div>
+  </main>
 
-    <div class="join-box">
-      <input type="text" id="room-code-input" placeholder="Room Code (e.g. AB12)" maxlength="6" />
-      <button id="btn-join-code">Join</button>
-    </div>
-
-    <h3>Public Rooms</h3>
-    <ul id="public-rooms-list"></ul>
-  </section>
-
-  <!-- 2. WAITING ROOM VIEW -->
+  <!-- WAITING ROOM VIEW -->
   <section id="waiting-view" class="view hidden">
-    <h2>Room: <span id="display-room-code"></span></h2>
-    <button id="btn-copy-invite">Copy Invite Link</button>
-    <ul id="waiting-players-list"></ul>
-    <button id="btn-start-game" class="hidden">Start Game</button>
+    <div class="waiting-card">
+      <h2>Waiting Room</h2>
+      <p class="room-code-display">
+        Room Code: <strong id="waiting-room-code">----</strong>
+      </p>
+
+      <div class="button-row">
+        <button id="btn-copy-invite" class="btn btn-blue">
+          Copy Invite Link
+        </button>
+        <button id="btn-leave-waiting" class="btn btn-red">
+          Leave Room
+        </button>
+      </div>
+
+      <h3>Players</h3>
+      <ul id="waiting-players-list" class="players-list"></ul>
+
+      <button id="btn-start-game" class="btn btn-green hidden">
+        Start Game
+      </button>
+    </div>
   </section>
 
-  <!-- 3. GAME TABLE VIEW -->
+  <!-- GAME TABLE VIEW -->
   <section id="game-view" class="view hidden">
-    <div id="opponents-bar"></div>
+    <header class="game-header">
+      <div id="opponents-bar" class="opponents-bar"></div>
+      <div class="status-bar">
+        <span id="turn-indicator" class="turn-indicator">Waiting...</span>
+        <span id="active-color-badge" class="color-badge"></span>
+        <button id="btn-leave-game" class="btn btn-small btn-red">Leave</button>
+      </div>
+    </header>
 
     <div class="table-center">
-      <div id="draw-pile" class="card card-back">UNO</div>
-      <div id="discard-pile" class="card"></div>
-      <div id="turn-indicator"></div>
+      <button id="draw-pile" class="card back" title="Draw a card">
+        DRAW
+      </button>
+      <div id="discard-pile" class="discard-pile"></div>
     </div>
 
-    <div id="color-picker" class="hidden">
-      <button data-color="red" class="color-btn red"></button>
-      <button data-color="blue" class="color-btn blue"></button>
-      <button data-color="green" class="color-btn green"></button>
-      <button data-color="yellow" class="color-btn yellow"></button>
-    </div>
+    <footer class="player-area">
+      <div class="player-controls">
+        <button id="btn-uno" class="btn btn-yellow">UNO!</button>
+      </div>
+      <div id="my-hand" class="my-hand"></div>
+    </footer>
 
-    <div class="player-area">
-      <button id="btn-uno" class="hidden">UNO!</button>
-      <div id="my-hand"></div>
+    <!-- WILD COLOR PICKER MODAL -->
+    <div id="color-picker" class="color-picker hidden">
+      <div class="color-picker-card">
+        <h3>Choose a color</h3>
+        <div class="color-options">
+          <button data-color="red" class="color-btn red">Red</button>
+          <button data-color="yellow" class="color-btn yellow">Yellow</button>
+          <button data-color="green" class="color-btn green">Green</button>
+          <button data-color="blue" class="color-btn blue">Blue</button>
+        </div>
+      </div>
     </div>
   </section>
 
-  <!-- Notice type="module" so we can import Firebase directly from CDN -->
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
