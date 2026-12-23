@@ -1,8 +1,8 @@
 :root {
   --bg-top: #14532d;
   --bg-bottom: #052e16;
-  --panel: rgba(10, 25, 18, 0.86);
-  --panel-border: rgba(255, 255, 255, 0.14);
+  --panel: rgba(10, 25, 18, 0.88);
+  --panel-border: rgba(255, 255, 255, 0.16);
   --text: #f8fafc;
   --muted: #cbd5e1;
   --red: #dc2626;
@@ -270,21 +270,24 @@ input[type="text"]::placeholder {
   flex-shrink: 0;
 }
 
-/* Cards */
+/* Base Cards */
 .card {
   width: var(--card-w);
   height: var(--card-h);
   border-radius: 12px;
-  border: 3px solid #fff;
+  border: 3px solid #ffffff;
+  background-clip: padding-box;
   display: grid;
   place-items: center;
   font-weight: 900;
   font-size: clamp(1rem, 2.8vw, 1.55rem);
-  color: #fff;
+  color: #ffffff;
   background: #1f2937;
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
   user-select: none;
   flex-shrink: 0;
+  position: relative;
+  isolation: isolate;
 }
 
 .card.back {
@@ -296,25 +299,6 @@ input[type="text"]::placeholder {
     #991b1b 16px
   );
   cursor: pointer;
-}
-
-.card.red { background: var(--red); }
-.card.green { background: var(--green); }
-.card.blue { background: var(--blue); }
-.card.yellow { background: var(--yellow); color: #111827; }
-.card.wild {
-  background: conic-gradient(var(--red) 0 25%, var(--blue) 25% 50%, var(--green) 50% 75%, var(--yellow) 75% 100%);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-}
-
-.card.playable {
-  cursor: pointer;
-  transform: translateY(-6px);
-  box-shadow: 0 12px 22px rgba(255, 255, 255, 0.25);
-}
-
-.card.playable:hover {
-  transform: translateY(-14px);
 }
 
 /* Player Hand */
@@ -339,25 +323,87 @@ input[type="text"]::placeholder {
   flex-direction: row;
   align-items: flex-end;
   justify-content: flex-start;
-  gap: clamp(4px, 1.2vw, 10px);
+  gap: 0;
   width: 100%;
   min-width: 0;
-  min-height: calc(var(--card-h) + 24px);
+  min-height: calc(var(--card-h) + 28px);
   overflow-x: auto;
   overflow-y: visible;
   -webkit-overflow-scrolling: touch;
-  padding: 16px 10px 8px;
+  padding: 18px 12px 8px;
   scroll-snap-type: x proximity;
 }
 
 @media (min-width: 640px) {
   .my-hand {
     justify-content: center;
+    gap: 8px;
   }
 }
 
 .my-hand .card {
+  flex: 0 0 var(--card-w);
   scroll-snap-align: center;
+}
+
+@media (max-width: 639px) {
+  .my-hand .card + .card {
+    margin-left: calc(var(--card-w) * -0.22);
+  }
+}
+
+/* Explicit card colors & borders so mobile flex/scroll never drops them */
+.card.red,
+.my-hand .card.red {
+  background: var(--red);
+  border: 3px solid #ffffff;
+  color: #ffffff;
+}
+
+.card.green,
+.my-hand .card.green {
+  background: var(--green);
+  border: 3px solid #ffffff;
+  color: #ffffff;
+}
+
+.card.blue,
+.my-hand .card.blue {
+  background: var(--blue);
+  border: 3px solid #ffffff;
+  color: #ffffff;
+}
+
+.card.yellow,
+.my-hand .card.yellow {
+  background: var(--yellow);
+  border: 3px solid #ffffff;
+  color: #111827;
+}
+
+.card.wild,
+.my-hand .card.wild {
+  background: conic-gradient(
+    var(--red) 0 25%,
+    var(--blue) 25% 50%,
+    var(--green) 50% 75%,
+    var(--yellow) 75% 100%
+  );
+  border: 3px solid #ffffff;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.card.playable,
+.my-hand .card.playable {
+  cursor: pointer;
+  transform: translateY(-10px);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.45), 0 0 0 2px #fde047;
+}
+
+.card.playable:hover,
+.my-hand .card.playable:hover {
+  transform: translateY(-16px);
 }
 
 /* Color Picker Modal */
