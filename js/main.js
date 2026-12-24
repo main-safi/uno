@@ -32,7 +32,7 @@ let unsubRoom = null;
 let unsubHand = null;
 let soloCheckTimer = null;
 
-// DOM references (exact match with index.html)
+// DOM references
 const els = {
   lobbyView: document.getElementById("lobby-view"),
   waitingView: document.getElementById("waiting-view"),
@@ -332,25 +332,41 @@ async function restoreRoomIfPossible() {
 function renderPublicRooms(rooms) {
   if (!els.publicRoomsList) return;
   els.publicRoomsList.innerHTML = "";
-  if (!rooms.length) {
-    els.publicRoomsList.innerHTML = "<p>No public rooms right now.</p>";
+
+  const activeRooms = (rooms || []).filter((r) => r && r.playerCount > 0);
+  if (!activeRooms.length) {
+    els.publicRoomsList.innerHTML = "<p>No active public rooms right now.</p>";
     return;
   }
-  rooms.forEach((r) => {
-    const btn = document.createElement("button");
-    btn.className = "public-room-item";
-    btn.textContent = `${r.code} (${r.playerCount} players) - Join`;
-    btn.addEventListener("click", async () => {
+
+  activeRooms.forEach((r) => {
+    const row = document.createElement("div");
+    row.className = "public-room-item";
+
+    const info = document.createElement("span");
+    info.className = "public-room-info";
+    const label = r.playerCount === 1 ? "player" : "players";
+    info.textContent = `${r.code} (${r.playerCount} ${label})`;
+
+    const joinBtn = document.createElement("button");
+    joinBtn.type = "button";
+    joinBtn.className = "btn btn-small btn-blue";
+    joinBtn.textContent = "Join";
+    joinBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
       try {
+        const user = await ensureAuth();
+        myUid = user.uid;
         const res = await joinRoom(r.code, getNickname());
-        myUid = res.uid;
         attachRoomListeners(res.roomCode);
       } catch (err) {
         console.error("Join public room failed:", err);
         alert(err.message);
       }
     });
-    els.publicRoomsList.appendChild(btn);
+
+    row.append(info, joinBtn);
+    els.publicRoomsList.appendChild(row);
   });
 }
 
