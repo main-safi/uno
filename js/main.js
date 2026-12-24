@@ -62,6 +62,26 @@ const els = {
   colorPicker: document.getElementById("color-picker")
 };
 
+// -------------------- Array Normalization Helpers --------------------
+
+function toArray(val) {
+  if (Array.isArray(val)) return val;
+  if (val && typeof val === "object") {
+    return Object.keys(val)
+      .sort((a, b) => Number(a) - Number(b))
+      .map((k) => val[k]);
+  }
+  return [];
+}
+
+function normalizePlayerOrder(room) {
+  const players = room?.players || {};
+  const list = toArray(room?.playerOrder).filter(
+    (uid) => typeof uid === "string" && players[uid]
+  );
+  return list.length ? list : Object.keys(players);
+}
+
 // -------------------- Session & URL Helpers --------------------
 
 function setRoomUrl(roomCode) {
@@ -266,12 +286,7 @@ function attachRoomListeners(roomCode) {
   });
 
   unsubHand = subscribeHand(currentRoomCode, myUid, (cards) => {
-    const list = Array.isArray(cards)
-      ? cards
-      : cards && typeof cards === "object"
-        ? Object.values(cards)
-        : [];
-    myHand = list.filter((c) => c && typeof c === "object");
+    myHand = toArray(cards).filter((c) => c && typeof c === "object");
     if (currentRoom?.status === "playing") {
       renderMyHand();
     }
@@ -480,7 +495,7 @@ async function handleCardClick(card, index) {
 async function playCard(card, index, chosenColor) {
   try {
     const room = currentRoom;
-    const order = (room.playerOrder || []).filter((uid) => room.players?.[uid]);
+    const order = normalizePlayerOrder(room);
     const myIdx = order.indexOf(myUid);
     if (myIdx === -1) return;
 
@@ -489,7 +504,11 @@ async function playCard(card, index, chosenColor) {
 
     let direction = room.direction || 1;
     let skipSteps = 1;
-    let deck = Array.isArray(room.deck) ? [...room.deck] : [];
+    const deck = toArray(room.deck).filter((c) => c && typeof c === "object");
+    const discardList = toArray(room.discardPile).filter(
+      (c) => c && typeof c === "object"
+    );
+
     const updates = {
       [`players/${myUid}/cardCount`]: newHand.length,
       [`players/${myUid}/calledUno`]: newHand.length === 1
@@ -497,7 +516,7 @@ async function playCard(card, index, chosenColor) {
         : false,
       topCard: card,
       activeColor: chosenColor,
-      discardPile: [...(room.discardPile || []), card]
+      discardPile: [...discardList, card]
     };
 
     if (newHand.length === 0) {
@@ -522,9 +541,7 @@ async function playCard(card, index, chosenColor) {
       const victimHandRef = ref(db, `hands/${currentRoomCode}/${victimUid}`);
       const victimSnap = await get(victimHandRef);
       const victimHand = victimSnap.exists()
-        ? Array.isArray(victimSnap.val())
-          ? victimSnap.val()
-          : Object.values(victimSnap.val())
+        ? toArray(victimSnap.val()).filter((c) => c && typeof c === "object")
         : [];
       const updatedVictimHand = [...victimHand, ...drawn];
       await set(victimHandRef, updatedVictimHand);
@@ -549,7 +566,9 @@ async function handleDrawCard() {
     return;
   }
   try {
-    const deck = Array.isArray(currentRoom.deck) ? [...currentRoom.deck] : [];
+    const deck = toArray(currentRoom.deck).filter(
+      (c) => c && typeof c === "object"
+    );
     if (!deck.length) {
       alert("Deck is empty.");
       return;
@@ -558,10 +577,10 @@ async function handleDrawCard() {
     const newHand = [...myHand, drawnCard];
     await set(ref(db, `hands/${currentRoomCode}/${myUid}`), newHand);
 
-    const order = (currentRoom.playerOrder || []).filter(
-      (uid) => currentRoom.players?.[uid]
-    );
+    const order = normalizePlayerOrder(currentRoom);
     const myIdx = order.indexOf(myUid);
+    if (myIdx === -1) return;
+
     const nextIdx = getNextPlayerIndex(
       myIdx,
       order.length,
